@@ -13,6 +13,8 @@
 
 			const fileSizeUnits = ['B', 'KiB', 'MiB', 'GiB']
 
+			let currentFileCount = 0
+
 			const getSessionInfo = async () => {
 				const response = await fetch(`/api/share/session/${sessionId}`)
 				if (!response.ok) {
@@ -37,30 +39,46 @@
 				return `${Math.floor(fileSize)} ${fileSizeUnits[i]}`
 			}
 
+			const downloadFile = (file) => {
+				const a = document.createElement('a')
+				a.href = `/api/share/session/${sessionId}/download/${file.id}`
+				a.download = file.name
+				a.click()
+			}
+
 			const renderSessionInfo = (sessionInfo, fileList) => {
-				const items = []
+				if (sessionInfo.files.length > currentFileCount) {
+					for (let i = currentFileCount; i < sessionInfo.files.length; i += 1) {
+						const file = sessionInfo.files[i]
 
-				for (const file of sessionInfo.files) {
-					const li = document.createElement('li')
-					li.className = 'file-item'
+						const li = document.createElement('li')
+						li.className = 'file-item'
 
-					const p = document.createElement('p')
-					p.textContent = `${file.name} (${humanizeFileSize(file.size)})`
+						const info = document.createElement('div')
+						info.className = 'file-info'
 
-					const downloadButton = document.createElement('button');
-					downloadButton.textContent = 'Download'
-					downloadButton.addEventListener('click', () => {
-						const a = document.createElement('a')
-						a.href = `/api/share/session/${sessionId}/download/${file.id}`
-						a.download = file.name
-						a.click()
-					})
+						const name = document.createElement('p')
+						name.className = 'file-name'
+						name.textContent = file.name
+						name.title = file.name
 
-					li.append(p, downloadButton)
-					items.push(li)
+						const size = document.createElement('span')
+						size.className = 'file-size'
+						size.textContent = humanizeFileSize(file.size)
+
+						info.append(name, size)
+
+						const downloadButton = document.createElement('button');
+						downloadButton.textContent = 'Download'
+						downloadButton.addEventListener('click', () => downloadFile(file))
+
+						li.append(info, downloadButton)
+
+						fileList.appendChild(li)
+					}
+
+					currentFileCount = sessionInfo.files.length
 				}
-
-				fileList.replaceChildren(...items)
 			}
 
 			const uploadFiles = async (files) => {
