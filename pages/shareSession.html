@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+		<title>Share Files</title>
+		<link rel="icon" href="data:,">
+		<link rel="stylesheet" href="/assets/style.css">
+
+		<script>
+			const urlPaths = window.location.href.split('/')
+			const sessionId = urlPaths[urlPaths.length - 1]
+
+			const fileSizeUnits = ['B', 'KiB', 'MiB', 'GiB']
+
+			const getSessionInfo = async () => {
+				const response = await fetch(`/api/share/session/${sessionId}`)
+				if (!response.ok) {
+					if (response.status === 404) {
+						location.assign("/share/session-not-found")
+						return
+					}
+					throw new Error("Failed to fetch session information")
+				}
+				const result = await response.json()
+				return result
+			}
+
+			const humanizeFileSize = (fileSize) => {
+				let i = 0
+
+				while (fileSize >= 1024 && i < fileSizeUnits.length - 1) {
+					i += 1
+					fileSize = fileSize / 1024
+				}
+
+				return `${Math.floor(fileSize)} ${fileSizeUnits[i]}`
+			}
+
+			const renderSessionInfo = (sessionInfo, fileList) => {
+				const items = []
+
+				for (const file of sessionInfo.files) {
+					const li = document.createElement('li')
+					li.className = 'file-item'
+
+					const p = document.createElement('p')
+					p.textContent = `${file.name} (${humanizeFileSize(file.size)})`
+
+					const downloadButton = document.createElement('button');
+					downloadButton.textContent = 'Download'
+					downloadButton.addEventListener('click', () => {
+						const a = document.createElement('a')
+						a.href = `/api/share/session/${sessionId}/download/${file.id}`
+						a.download = file.name
+						a.click()
+					})
+
+					li.append(p, downloadButton)
+					items.push(li)
+				}
+
+				fileList.replaceChildren(...items)
+			}
+
+			const uploadFiles = async (files) => {
+				const uploadPromises = Array.from(files).map(async (file) => {
+					const params = new URLSearchParams({ name: file.name })
+
+					const response = await fetch(`/api/share/session/${sessionId}/upload?${params}`, {
+						method: 'POST',
+						headers: { 'Content-Type': file.type || 'application/octet-stream' },
+						body: file
+					})
+
+					if (!response.ok) {
+						throw new Error(`Upload failed for ${file.name}: ${response.status}`)
+					}
+
+					return response
+				})
+
+				try {
+					await Promise.all(uploadPromises)
+					console.log('All files uploaded')
+				} catch (error) {
+					console.error(error)
+				}
+			}
+
+			document.addEventListener('DOMContentLoaded', () => {
+				const fileInput = document.getElementById('file-input')
+				const uploadButton = document.getElementById('upload-button')
+				const fileList = document.getElementById('file-list')
+
+				const updateSessionInfo = async () => {
+					const sessionInfo = await getSessionInfo()
+					renderSessionInfo(sessionInfo, fileList)
+				}
+
+				uploadButton.addEventListener('click', () => fileInput.click())
+
+				fileInput.addEventListener('change', () => {
+					uploadFiles(fileInput.files)
+					updateSessionInfo()
+				})
+
+				updateSessionInfo()
+				setInterval(updateSessionInfo, 1000)
+			})
+		</script>
+	</head>
+
+	<body>
+		<input type="file" id="file-input" class="file-input" multiple>
+
+		<div class="title">
+			<img src="/assets/shareIcon.svg" width="36" height="36">
+			<h1>Share Files</h1>
+		</div>
+
+		<div class="content">
+			<ul id="file-list" class="file-list"></ul>
+
+			<button id="upload-button" class="primary-button">Upload Files</button>
+		</div>
+	</body>
+</html>

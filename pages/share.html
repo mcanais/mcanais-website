@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+		<title>Share Files</title>
+		<link rel="icon" href="data:,">
+		<link rel="stylesheet" href="/assets/style.css">
+	</head>
+
+	<body>
+		<div class="title">
+			<img src="/assets/shareIcon.svg" width="36" height="36">
+			<h1>Share Files</h1>
+		</div>
+
+		<p>Scan the QR code and share files between different devices.</p>
+
+		<div class="center">
+			<form action="/api/share/create-session" method="post">
+				<button type="submit" class="primary-button">Start sharing</button>
+			</form>
+		</div>
+	</body>
+</html>
