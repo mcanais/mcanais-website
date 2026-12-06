@@ -39,7 +39,6 @@ type ShareSession struct {
 	SharedFiles        []SharedFile `json:"files"`
 	JsonRepresentation string       `json:"-"`
 	Mutex              sync.Mutex   `json:"-"`
-
 }
 
 type ShareApp struct {
@@ -52,14 +51,12 @@ const sessionIdCharset = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 const maxSessions = 50
 const maxFilesPerSession = 10
 const maxFileSize = 10 * (1 << 30)
-const sessionExpirationTime = 10 * 60 * 60
+const sessionExpirationTime = 10 * 60
 
 var loadedPages map[string]Page
 
 var shareApp ShareApp
 
-
-// TODO: session expiration
 
 func runShareApp(shareApp *ShareApp) {
 	shareApp.ShareSessions = make(map[string]*ShareSession)
@@ -87,8 +84,9 @@ func runShareApp(shareApp *ShareApp) {
     // Serve Assets
 	http.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServer(http.Dir("./assets"))))
 
-	log.Print("Up and running!")
+	go sessionCleanupThread()
 
+	log.Print("Up and running!")
 	log.Fatal(http.ListenAndServe(":8080", nil))
 }
 
@@ -142,6 +140,11 @@ func createShareSession() (*ShareSession, error) {
 		return nil, errors.New("failed to create json representation")
 	}
 	newSession.JsonRepresentation = string(b)
+
+	err = os.Mkdir(filepath.Join(shareApp.UploadsDirectoryPath, sessionId), 0755)
+	if err != nil {
+		return nil, errors.New("failed to create session files directory")
+	}
 
 	shareApp.ShareSessions[sessionId] = &newSession
 
@@ -280,7 +283,7 @@ func handleFileUploadRequest(w http.ResponseWriter, request *http.Request) {
 	}
 
 	newFileId := fmt.Sprintf("%d", len(session.SharedFiles) + 1)
-	filePath := filepath.Join(shareApp.UploadsDirectoryPath, fileName)
+	filePath := filepath.Join(shareApp.UploadsDirectoryPath, session.Id, fileName)
 
     f, err := os.Create(filePath)
     if err != nil {
@@ -318,6 +321,24 @@ func handleFileUploadRequest(w http.ResponseWriter, request *http.Request) {
 	session.JsonRepresentation = string(b)
 
     w.WriteHeader(http.StatusCreated)
+}
+
+
+func sessionCleanupThread() {
+	for {
+		shareApp.RwMutex.Lock()
+
+		for sessionId, session := range shareApp.ShareSessions {
+			if time.Since(session.Created) > sessionExpirationTime * time.Second {
+				os.RemoveAll(filepath.Join(shareApp.UploadsDirectoryPath, sessionId))
+				delete(shareApp.ShareSessions, sessionId)
+			}
+		}
+
+		shareApp.RwMutex.Unlock()
+
+		time.Sleep(1 * time.Minute)
+	}
 }
 
 
