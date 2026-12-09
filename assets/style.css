@@ -114,3 +114,9 @@ body {
 	outline: 2px solid #93b4ff;
 	outline-offset: 2px;
 }
+
+#qr-code {
+	margin-bottom: 20px;
+	width: 256px;
+	height: 256px;
+}

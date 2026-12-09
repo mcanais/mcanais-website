@@ -106,10 +106,17 @@
 				}
 			}
 
+			// Preload the QR Code image
+			const preloadedQrCode = new Image();
+			preloadedQrCode.src = `/api/share/session/${sessionId}/qrcode`
+
 			document.addEventListener('DOMContentLoaded', () => {
 				const fileInput = document.getElementById('file-input')
 				const uploadButton = document.getElementById('upload-button')
 				const fileList = document.getElementById('file-list')
+				const qrCode = document.getElementById('qr-code')
+
+				qrCode.src = `/api/share/session/${sessionId}/qrcode`
 
 				const updateSessionInfo = async () => {
 					const sessionInfo = await getSessionInfo()
@@ -138,6 +145,8 @@
 		</div>
 
 		<div class="content">
+			<img id="qr-code">
+
 			<ul id="file-list" class="file-list"></ul>
 
 			<button id="upload-button" class="primary-button">Upload Files</button>

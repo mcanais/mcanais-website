@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"mime"
 	"encoding/json"
+	"share-app/qrcode"
 )
 
 type Page struct {
@@ -38,6 +39,7 @@ type ShareSession struct {
 	LastModified       time.Time    `json:"lastModified"`
 	SharedFiles        []SharedFile `json:"files"`
 	JsonRepresentation string       `json:"-"`
+	QrCodeImage        []byte       `json:"-"`
 	Mutex              sync.Mutex   `json:"-"`
 }
 
@@ -47,11 +49,12 @@ type ShareApp struct {
 	RwMutex              sync.RWMutex	
 }
 
-const sessionIdCharset = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-const maxSessions = 50
-const maxFilesPerSession = 10
-const maxFileSize = 10 * (1 << 30)
-const sessionExpirationTime = 10 * 60
+const BaseUrl = "https://mcanais.com/share/"
+const SessionIdCharset = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+const MaxSessions = 5
+const MaxFilesPerSession = 10
+const MaxFileSize = 10 * (1 << 30)    // 10 GiB
+const SessionExpirationTime = 10 * 60 // 10 minutes
 
 var loadedPages map[string]Page
 
@@ -73,13 +76,14 @@ func runShareApp(shareApp *ShareApp) {
 	http.HandleFunc("GET /api/share/session/{sessionId}", handleGetSessionRequest)
 	http.HandleFunc("GET /api/share/session/{sessionId}/download/{fileId}", handleFileDownloadRequest)
 	http.HandleFunc("POST /api/share/session/{sessionId}/upload", handleFileUploadRequest)
+	http.HandleFunc("GET /api/share/session/{sessionId}/qrcode", handleQrCodeRequest)
 
 	// Serve Pages
 	loadPages()
 	http.HandleFunc("GET /{$}", handlePageRequest("home"))
 	http.HandleFunc("GET /share", handlePageRequest("share"))
-	http.HandleFunc("GET /share/{sessionId}", handlePageRequest("shareSession"))
 	http.HandleFunc("GET /share/session-not-found", handlePageRequest("sessionNotFound"))
+	http.HandleFunc("GET /share/{sessionId}", handlePageRequest("shareSession"))
 
     // Serve Assets
 	http.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServer(http.Dir("./assets"))))
@@ -100,10 +104,10 @@ func generateSessionId() string {
     b := make([]byte, 6)
     
 	for {
-		max := big.NewInt(int64(len(sessionIdCharset)))
+		max := big.NewInt(int64(len(SessionIdCharset)))
 		for i := range b {
 			idx, _ := rand.Int(rand.Reader, max)
-			b[i] = sessionIdCharset[idx.Int64()]
+			b[i] = SessionIdCharset[idx.Int64()]
 		}
 
 		s := string(b)
@@ -120,7 +124,7 @@ func createShareSession() (*ShareSession, error) {
 	shareApp.RwMutex.Lock()
 	defer shareApp.RwMutex.Unlock()
 
-	if len(shareApp.ShareSessions) >= maxSessions {
+	if len(shareApp.ShareSessions) >= MaxSessions {
 		shareApp.RwMutex.RUnlock()
 		return nil, errors.New("max number of sessions reached")
 	}
@@ -132,7 +136,7 @@ func createShareSession() (*ShareSession, error) {
 		Id: sessionId,
 		Created: now,
 		LastModified: now,
-		SharedFiles: make([]SharedFile, 0, maxFilesPerSession),
+		SharedFiles: make([]SharedFile, 0, MaxFilesPerSession),
 	}
 
 	b, err := json.Marshal(&newSession)
@@ -145,6 +149,12 @@ func createShareSession() (*ShareSession, error) {
 	if err != nil {
 		return nil, errors.New("failed to create session files directory")
 	}
+
+	qrCodeImage, err := qrcode.Generate(BaseUrl + sessionId)
+	if err != nil {
+		return nil, errors.New("failed to create session qr code")
+	}
+	newSession.QrCodeImage = qrCodeImage
 
 	shareApp.ShareSessions[sessionId] = &newSession
 
@@ -266,12 +276,12 @@ func handleFileUploadRequest(w http.ResponseWriter, request *http.Request) {
 		return
 	}
 
-    request.Body = http.MaxBytesReader(w, request.Body, maxFileSize)
+    request.Body = http.MaxBytesReader(w, request.Body, MaxFileSize)
 
 	session.Mutex.Lock()
 	defer session.Mutex.Unlock()
 
-	if len(session.SharedFiles) >= maxFilesPerSession {
+	if len(session.SharedFiles) >= MaxFilesPerSession {
 		http.Error(w, "max number of files for this session reached", http.StatusBadRequest)
 		return
 	}
@@ -324,12 +334,23 @@ func handleFileUploadRequest(w http.ResponseWriter, request *http.Request) {
 }
 
 
+func handleQrCodeRequest(w http.ResponseWriter, request *http.Request) {
+	session, ok := getShareSession(request.PathValue("sessionId"))
+	if !ok {
+        http.Error(w, "invalid session", http.StatusNotFound)
+		return
+	}
+
+	w.Write(session.QrCodeImage)
+}
+
+
 func sessionCleanupThread() {
 	for {
 		shareApp.RwMutex.Lock()
 
 		for sessionId, session := range shareApp.ShareSessions {
-			if time.Since(session.Created) > sessionExpirationTime * time.Second {
+			if time.Since(session.Created) > SessionExpirationTime * time.Second {
 				os.RemoveAll(filepath.Join(shareApp.UploadsDirectoryPath, sessionId))
 				delete(shareApp.ShareSessions, sessionId)
 			}
