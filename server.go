@@ -39,7 +39,6 @@ type ShareSession struct {
 	LastModified       time.Time    `json:"lastModified"`
 	SharedFiles        []SharedFile `json:"files"`
 	JsonRepresentation string       `json:"-"`
-	QrCodeImage        []byte       `json:"-"`
 	Mutex              sync.Mutex   `json:"-"`
 }
 
@@ -49,7 +48,6 @@ type ShareApp struct {
 	RwMutex              sync.RWMutex	
 }
 
-const BaseUrl = "https://mcanais.com/share/"
 const SessionIdCharset = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 const MaxSessions = 5
 const MaxFilesPerSession = 10
@@ -76,7 +74,7 @@ func runShareApp(shareApp *ShareApp) {
 	http.HandleFunc("GET /api/share/session/{sessionId}", handleGetSessionRequest)
 	http.HandleFunc("GET /api/share/session/{sessionId}/download/{fileId}", handleFileDownloadRequest)
 	http.HandleFunc("POST /api/share/session/{sessionId}/upload", handleFileUploadRequest)
-	http.HandleFunc("GET /api/share/session/{sessionId}/qrcode", handleQrCodeRequest)
+	http.HandleFunc("GET /api/qrcode", handleQrCodeRequest)
 
 	// Serve Pages
 	loadPages()
@@ -149,12 +147,6 @@ func createShareSession() (*ShareSession, error) {
 	if err != nil {
 		return nil, errors.New("failed to create session files directory")
 	}
-
-	qrCodeImage, err := qrcode.Generate(BaseUrl + sessionId)
-	if err != nil {
-		return nil, errors.New("failed to create session qr code")
-	}
-	newSession.QrCodeImage = qrCodeImage
 
 	shareApp.ShareSessions[sessionId] = &newSession
 
@@ -235,7 +227,6 @@ func handleGetSessionRequest(w http.ResponseWriter, request *http.Request) {
 	defer session.Mutex.Unlock()
 
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Last-Modified", session.LastModified.UTC().Format(http.TimeFormat))
     w.WriteHeader(http.StatusOK)
 	io.WriteString(w, session.JsonRepresentation)
 }
@@ -335,13 +326,20 @@ func handleFileUploadRequest(w http.ResponseWriter, request *http.Request) {
 
 
 func handleQrCodeRequest(w http.ResponseWriter, request *http.Request) {
-	session, ok := getShareSession(request.PathValue("sessionId"))
-	if !ok {
-        http.Error(w, "invalid session", http.StatusNotFound)
+	data := request.URL.Query().Get("data")
+	if data == "" {
+		http.Error(w, "invalid data to encode", http.StatusBadRequest)
 		return
 	}
 
-	w.Write(session.QrCodeImage)
+	qrCodeImage, err := qrcode.Generate(data)
+	if err != nil {
+		http.Error(w, "failed to create qr code", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Write(qrCodeImage)
 }
 
 

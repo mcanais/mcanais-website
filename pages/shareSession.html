@@ -106,9 +106,14 @@
 				}
 			}
 
+			const loadQrCodeImage = (imageElement) => {
+				const qrCodeParams = new URLSearchParams({ data: `${window.location.origin}/share/${sessionId}` })
+				imageElement.src = `/api/qrcode?${qrCodeParams}`
+			}
+
 			// Preload the QR Code image
 			const preloadedQrCode = new Image();
-			preloadedQrCode.src = `/api/share/session/${sessionId}/qrcode`
+			loadQrCodeImage(preloadedQrCode)
 
 			document.addEventListener('DOMContentLoaded', () => {
 				const fileInput = document.getElementById('file-input')
@@ -116,7 +121,7 @@
 				const fileList = document.getElementById('file-list')
 				const qrCode = document.getElementById('qr-code')
 
-				qrCode.src = `/api/share/session/${sessionId}/qrcode`
+				loadQrCodeImage(qrCode)
 
 				const updateSessionInfo = async () => {
 					const sessionInfo = await getSessionInfo()
