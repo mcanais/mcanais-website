@@ -59,7 +59,7 @@ var loadedPages map[string]Page
 var shareApp ShareApp
 
 
-func runShareApp(shareApp *ShareApp) {
+func setupShareApp(shareApp *ShareApp) {
 	shareApp.ShareSessions = make(map[string]*ShareSession)
 
 	directoryPath, err := os.MkdirTemp("", "share-uploads-*")
@@ -74,24 +74,8 @@ func runShareApp(shareApp *ShareApp) {
 	http.HandleFunc("GET /api/share/session/{sessionId}", handleGetSessionRequest)
 	http.HandleFunc("GET /api/share/session/{sessionId}/download/{fileId}", handleFileDownloadRequest)
 	http.HandleFunc("POST /api/share/session/{sessionId}/upload", handleFileUploadRequest)
-	http.HandleFunc("GET /api/qrcode", handleQrCodeRequest)
-
-	// Serve Pages
-	loadPages()
-	http.HandleFunc("GET /{$}", handlePageRequest("home"))
-	http.HandleFunc("GET /share", handlePageRequest("share"))
-	http.HandleFunc("GET /share/session-not-found", handlePageRequest("sessionNotFound"))
-	http.HandleFunc("GET /share/{sessionId}", handlePageRequest("shareSession"))
-
-	http.HandleFunc("GET /qrcode", handlePageRequest("qrCodeGenerator"))
-
-    // Serve Assets
-	http.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServer(http.Dir("./assets"))))
 
 	go sessionCleanupThread()
-
-	log.Print("Up and running!")
-	log.Fatal(http.ListenAndServe(":8080", nil))
 }
 
 
@@ -364,6 +348,27 @@ func sessionCleanupThread() {
 
 
 func main() {
-	runShareApp(&shareApp)
-	defer cleanupShareApp(&shareApp)
+	// Serve Pages
+	loadPages()
+	http.HandleFunc("GET /{$}", handlePageRequest("home"))
+	http.HandleFunc("GET /share", handlePageRequest("share"))
+	http.HandleFunc("GET /share/session-not-found", handlePageRequest("sessionNotFound"))
+	http.HandleFunc("GET /share/{sessionId}", handlePageRequest("shareSession"))
+	http.HandleFunc("GET /qrcode", handlePageRequest("qrCodeGenerator"))
+
+    // Serve Assets
+	http.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServer(http.Dir("./assets"))))
+
+	// QR Code API
+	http.HandleFunc("GET /api/qrcode", handleQrCodeRequest)
+
+	setupShareApp(&shareApp)
+
+	server := &http.Server{
+		Addr: "localhost:8080",
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	log.Print("Up and running!")
+	log.Fatal(server.ListenAndServe())
 }
