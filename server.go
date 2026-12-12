@@ -17,7 +17,7 @@ import (
 	"path/filepath"
 	"mime"
 	"encoding/json"
-	"share-app/qrcode"
+	"mcanais-website/qrcode"
 )
 
 type Page struct {

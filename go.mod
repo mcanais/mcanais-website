@@ -1,4 +1,4 @@
-module share-app
+module mcanais-website
 
 go 1.27.4
 
