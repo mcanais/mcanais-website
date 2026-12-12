@@ -24,10 +24,13 @@
 				}
 
 				copyQrCodeImageToClipboard = async () => {
-					if (qrCode.src) {
-						const blob = fetch(qrCode.src).then(r => r.blob())
-						await navigator.clipboard.write([ new ClipboardItem({ 'image/png': blob }) ])
+					if (!qrFrame.classList.contains('has-image')) {
+						return
 					}
+
+					const response = await fetch(qrCode.src)
+					const blob = await response.blob()
+					await navigator.clipboard.write([ new ClipboardItem({ 'image/png': blob }) ])
 				}
 
 				generateButton.addEventListener('click', generateQrCode)
