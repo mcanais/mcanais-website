@@ -83,6 +83,8 @@ func runShareApp(shareApp *ShareApp) {
 	http.HandleFunc("GET /share/session-not-found", handlePageRequest("sessionNotFound"))
 	http.HandleFunc("GET /share/{sessionId}", handlePageRequest("shareSession"))
 
+	http.HandleFunc("GET /qrcode", handlePageRequest("qrCodeGenerator"))
+
     // Serve Assets
 	http.Handle("GET /assets/", http.StripPrefix("/assets/", http.FileServer(http.Dir("./assets"))))
 

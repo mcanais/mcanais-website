@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+		<title>Share Files</title>
+		<link rel="icon" href="data:,">
+		<link rel="stylesheet" href="/assets/style.css">
+
+		<script>
+			document.addEventListener('DOMContentLoaded', () => {
+				const dataInput = document.getElementById('data-input')
+				const generateButton = document.getElementById('generate-button')
+				const copyImageButton = document.getElementById('copy-image-button')
+				const qrCode = document.getElementById('qr-code')
+				const qrFrame = document.getElementById('qr-frame')
+
+				generateQrCode = () => {
+					const data = dataInput.value
+					if (data) {
+						const qrCodeParams = new URLSearchParams({ data })
+						qrCode.src = `/api/qrcode?${qrCodeParams}`
+					}
+				}
+
+				copyQrCodeImageToClipboard = async () => {
+					if (qrCode.src) {
+						const blob = fetch(qrCode.src).then(r => r.blob())
+						await navigator.clipboard.write([ new ClipboardItem({ 'image/png': blob }) ])
+					}
+				}
+
+				generateButton.addEventListener('click', generateQrCode)
+				qrCode.addEventListener('load', () => qrFrame.classList.add('has-image'))
+				qrCode.addEventListener('error', () => qrFrame.classList.remove('has-image'))
+
+				copyImageButton.addEventListener('click', copyQrCodeImageToClipboard)
+
+				dataInput.addEventListener('keydown', (event) => {
+					if (event.key === 'Enter' && !event.isComposing) {
+						dataInput.blur()
+						generateQrCode()
+					}
+				})
+
+				dataInput.value = ''
+			})
+		</script>
+	</head>
+
+	<body>
+		<div class="title">
+			<h1>Generate QR Code</h1>
+		</div>
+
+		<div class="content">
+			<p>A QR Code is an image format that encodes data in an easily scannable way.</p>
+
+			<div id="qr-frame" class="qr-frame">
+				<div class="qr-placeholder">
+					<span>Generate a QR Code to see it here</span>
+				</div>
+
+				<img id="qr-code">
+			</div>
+
+			<input id="data-input" class="text-input" type="text" maxlength="2000" placeholder="Enter text to encode" autofocus>
+
+			<div class="button-actions">
+				<button id="generate-button" type="submit" class="primary-button">Generate</button>
+				<button id="copy-image-button" type="submit" class="secondary-button">Copy Image</button>
+			</div>
+		</div>
+	</body>
+</html>
