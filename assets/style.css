@@ -207,3 +207,63 @@ body {
 .qr-frame.has-image .qr-placeholder {
 	display: none;
 }
+
+.widgets {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+	gap: 16px;
+	margin-top: 32px;
+}
+
+.widget {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	padding: 20px;
+	color: white;
+	text-decoration: none;
+	background-color: rgba(255, 255, 255, 0.04);
+	border: 1px solid rgba(255, 255, 255, 0.08);
+	transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.widget:hover {
+	background-color: rgba(37, 99, 235, 0.12);
+	border-color: rgba(37, 99, 235, 0.6);
+}
+
+.widget:focus-visible {
+	outline: 2px solid #93b4ff;
+	outline-offset: 2px;
+}
+
+.widget-text {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	flex: 1;
+}
+
+.widget-title {
+	margin: 0;
+	font-size: 18px;
+	font-weight: normal;
+}
+
+.widget-description {
+	margin: 0;
+	font-size: 14px;
+	line-height: 1.4;
+	color: #8b9bb0;
+}
+
+.widget-arrow {
+	align-self: flex-end;
+	font-size: 18px;
+	color: #93b4ff;
+	transition: transform 0.15s ease;
+}
+
+.widget:hover .widget-arrow {
+	transform: translateX(4px);
+}
