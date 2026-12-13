@@ -34,12 +34,14 @@ type SharedFile struct {
 }
 
 type ShareSession struct {
-	Id                 string       `json:"id"`
-	Created            time.Time    `json:"created"`
-	LastModified       time.Time    `json:"lastModified"`
-	SharedFiles        []SharedFile `json:"files"`
-	JsonRepresentation string       `json:"-"`
-	Mutex              sync.Mutex   `json:"-"`
+	Id                  string       `json:"id"`
+	Created             time.Time    `json:"created"`
+	LastModified        time.Time    `json:"lastModified"`
+	SharedFiles         []SharedFile `json:"files"`
+	UniqueNextFileId    int          `json:"-"`
+	PendingFilesCounter int          `json:"-"` // Number of files that are currently being uploaded
+	JsonRepresentation  string       `json:"-"`
+	Mutex               sync.Mutex   `json:"-"`
 }
 
 type ShareApp struct {
@@ -109,7 +111,6 @@ func createShareSession() (*ShareSession, error) {
 	defer shareApp.RwMutex.Unlock()
 
 	if len(shareApp.ShareSessions) >= MaxSessions {
-		shareApp.RwMutex.RUnlock()
 		return nil, errors.New("max number of sessions reached")
 	}
 
@@ -121,6 +122,8 @@ func createShareSession() (*ShareSession, error) {
 		Created: now,
 		LastModified: now,
 		SharedFiles: make([]SharedFile, 0, MaxFilesPerSession),
+		UniqueNextFileId: 1,
+		PendingFilesCounter: 0,
 	}
 
 	b, err := json.Marshal(&newSession)
@@ -227,22 +230,31 @@ func handleFileDownloadRequest(w http.ResponseWriter, request *http.Request) {
 
 	session.Mutex.Lock()
 
-    fileId, err := strconv.Atoi(request.PathValue("fileId"))
-    if err != nil || fileId <= 0 || fileId > len(session.SharedFiles) {
+    fileId := request.PathValue("fileId")
+    fileIdNumber, err := strconv.Atoi(fileId)
+    if err != nil || fileIdNumber <= 0 || fileIdNumber >= session.UniqueNextFileId {
 		session.Mutex.Unlock()
         http.Error(w, "invalid file", http.StatusBadRequest)
 		return
     }
 
-	file := &session.SharedFiles[fileId - 1]
-	name := file.Name
-	path := file.Path
+	var file *SharedFile
+	for _, f := range session.SharedFiles {
+		if f.Id == fileId {
+			file = &f
+			break
+		}
+	}
 
 	session.Mutex.Unlock()
 
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+	if file == nil {
+        http.Error(w, "invalid file", http.StatusBadRequest)
+		return
+	}
 
-	http.ServeFile(w, request, path)
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": file.Name}))
+	http.ServeFile(w, request, file.Path)
 }
 
 
@@ -256,24 +268,33 @@ func handleFileUploadRequest(w http.ResponseWriter, request *http.Request) {
     request.Body = http.MaxBytesReader(w, request.Body, MaxFileSize)
 
 	session.Mutex.Lock()
-	defer session.Mutex.Unlock()
-
-	if len(session.SharedFiles) >= MaxFilesPerSession {
+	pendingFilesCount := session.PendingFilesCounter
+	if len(session.SharedFiles) + pendingFilesCount >= MaxFilesPerSession {
+		session.Mutex.Unlock()
 		http.Error(w, "max number of files for this session reached", http.StatusBadRequest)
 		return
 	}
+	newFileId := fmt.Sprintf("%d", session.UniqueNextFileId)
+	session.UniqueNextFileId += 1
+	session.PendingFilesCounter += 1
+	session.Mutex.Unlock()
 
 	fileName := request.URL.Query().Get("name")
 	if fileName == "" || len(fileName) > 255 || strings.ContainsAny(fileName, "/\\\x00") || !filepath.IsLocal(fileName) {
+		session.Mutex.Lock()
+		session.PendingFilesCounter -= 1
+		session.Mutex.Unlock()
 		http.Error(w, "invalid file name", http.StatusBadRequest)
 		return
 	}
 
-	newFileId := fmt.Sprintf("%d", len(session.SharedFiles) + 1)
-	filePath := filepath.Join(shareApp.UploadsDirectoryPath, session.Id, fileName)
+	filePath := filepath.Join(shareApp.UploadsDirectoryPath, session.Id, newFileId)
 
     f, err := os.Create(filePath)
     if err != nil {
+		session.Mutex.Lock()
+		session.PendingFilesCounter -= 1
+		session.Mutex.Unlock()
         http.Error(w, "server error", http.StatusInternalServerError)
         return
     }
@@ -282,6 +303,9 @@ func handleFileUploadRequest(w http.ResponseWriter, request *http.Request) {
 	bytes, err := io.Copy(f, request.Body)
     if err != nil {
         os.Remove(filePath)
+		session.Mutex.Lock()
+		session.PendingFilesCounter -= 1
+		session.Mutex.Unlock()
         http.Error(w, "upload failed", http.StatusBadRequest)
         return
     }
@@ -296,16 +320,22 @@ func handleFileUploadRequest(w http.ResponseWriter, request *http.Request) {
 		Path: filePath,
 	}
 
+	session.Mutex.Lock()
+	defer session.Mutex.Unlock()
+
 	session.SharedFiles = append(session.SharedFiles, file)
 	session.LastModified = now
 
 	b, err := json.Marshal(session)
 	if err != nil {
         os.Remove(filePath)
+		session.PendingFilesCounter -= 1
+		session.SharedFiles = session.SharedFiles[:len(session.SharedFiles)-1]
 		http.Error(w, "server error", http.StatusInternalServerError)
 		return
 	}
 	session.JsonRepresentation = string(b)
+	session.PendingFilesCounter -= 1
 
     w.WriteHeader(http.StatusCreated)
 }
