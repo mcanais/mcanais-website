@@ -53,8 +53,8 @@ type ShareApp struct {
 const SessionIdCharset = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 const MaxSessions = 5
 const MaxFilesPerSession = 10
-const MaxFileSize = 10 * (1 << 30)    // 10 GiB
-const SessionExpirationTime = 10 * 60 // 10 minutes
+const MaxFileSize = 10 * (1 << 30) // 10 GiB
+const SessionExpirationTime = 10 * time.Minute
 
 var loadedPages map[string]Page
 
@@ -213,11 +213,11 @@ func handleGetSessionRequest(w http.ResponseWriter, request *http.Request) {
 	}
 
 	session.Mutex.Lock()
-	defer session.Mutex.Unlock()
+	jsonRepresentation := session.JsonRepresentation
+	session.Mutex.Unlock()
 
 	w.Header().Set("Content-Type", "application/json")
-    w.WriteHeader(http.StatusOK)
-	io.WriteString(w, session.JsonRepresentation)
+	io.WriteString(w, jsonRepresentation)
 }
 
 
@@ -360,17 +360,25 @@ func handleQrCodeRequest(w http.ResponseWriter, request *http.Request) {
 
 
 func sessionCleanupThread() {
+	expiredSessionIds := make([]string, 0, MaxSessions)
 	for {
 		shareApp.RwMutex.Lock()
 
 		for sessionId, session := range shareApp.ShareSessions {
-			if time.Since(session.Created) > SessionExpirationTime * time.Second {
-				os.RemoveAll(filepath.Join(shareApp.UploadsDirectoryPath, sessionId))
+			timeElapsed := time.Since(session.Created)
+			if timeElapsed > SessionExpirationTime {
 				delete(shareApp.ShareSessions, sessionId)
+				expiredSessionIds = append(expiredSessionIds, sessionId)
 			}
 		}
 
 		shareApp.RwMutex.Unlock()
+		
+		for _, sessionId := range expiredSessionIds {
+			os.RemoveAll(filepath.Join(shareApp.UploadsDirectoryPath, sessionId))
+		}
+
+		expiredSessionIds = expiredSessionIds[:0]
 
 		time.Sleep(1 * time.Minute)
 	}
