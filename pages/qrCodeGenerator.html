@@ -3,17 +3,18 @@
 	<head>
 		<meta charset="UTF-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1.0">
-		<title>Share Files</title>
+		<title>QR Code Generator</title>
 		<link rel="icon" href="data:,">
 		<link rel="stylesheet" href="/assets/style.css">
 
 		<script>
 			document.addEventListener('DOMContentLoaded', () => {
 				const dataInput = document.getElementById('data-input')
-				const generateButton = document.getElementById('generate-button')
 				const copyImageButton = document.getElementById('copy-image-button')
 				const qrCode = document.getElementById('qr-code')
 				const qrFrame = document.getElementById('qr-frame')
+
+				let lastChangedData = Date.now()
 
 				generateQrCode = () => {
 					const data = dataInput.value
@@ -33,16 +34,25 @@
 					await navigator.clipboard.write([ new ClipboardItem({ 'image/png': blob }) ])
 				}
 
-				generateButton.addEventListener('click', generateQrCode)
 				qrCode.addEventListener('load', () => qrFrame.classList.add('has-image'))
 				qrCode.addEventListener('error', () => qrFrame.classList.remove('has-image'))
 
 				copyImageButton.addEventListener('click', copyQrCodeImageToClipboard)
 
-				dataInput.addEventListener('keydown', (event) => {
-					if (event.key === 'Enter' && !event.isComposing) {
-						dataInput.blur()
+				dataInput.addEventListener('input', (event) => {
+					const data = dataInput.value
+					const changedTimestamp = Date.now()
+
+					if (changedTimestamp - lastChangedData > 300) {
+						lastChangedData = changedTimestamp
 						generateQrCode()
+					} else {
+						lastChangedData = changedTimestamp
+						setTimeout(() => {
+							if (lastChangedData === changedTimestamp) {
+								generateQrCode()
+							}
+						}, 300)
 					}
 				})
 
@@ -71,7 +81,6 @@
 			<input id="data-input" class="text-input" type="text" maxlength="2000" placeholder="Enter text to encode" autofocus>
 
 			<div class="button-actions">
-				<button id="generate-button" type="submit" class="primary-button">Generate</button>
 				<button id="copy-image-button" type="submit" class="secondary-button">Copy Image</button>
 			</div>
 		</div>
